@@ -1,0 +1,12 @@
+*
+!/.gitignore
+!/*.py
+!/*.sql
+!/requirements.txt
+!/README.md
+!/.streamlit/
+!/.streamlit/config.toml
+!/report/
+!/report/*.pdf
+!/report/*.md
+!/.gitattributes
