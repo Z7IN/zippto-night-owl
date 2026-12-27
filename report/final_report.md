@@ -1647,3 +1647,20 @@ All checks were executed by `run_stage3.py` using DuckDB, Python, NumPy, pandas,
 - Dashboard verification: `dashboard_validation.md`.
 - Producing SQL: `analysis.sql`, `stage2_analysis.sql`, and `stage3_experiment.sql`.
 
+### Appendix F — Demand and customer behavior
+
+#### Daytime orders were almost identical
+
+Over eight weeks, 8,968 night buyers averaged 3.439 daytime orders versus 3.437 among 33,032 other customers. The gap was 0.002 orders per customer (95% CI -0.069 to +0.073, p = 0.96). The comparison includes 4,420 customers with no post-launch orders. Adjusting for baseline frequency and city also showed no clear difference. Night use was self-selected, so do not budget for additional daytime demand on this evidence.
+
+#### Plan for 14,152 night orders over four weeks
+
+The forecast made at the 22 November data cutoff repeats the last observed week by weekday. For 23 November to 20 December 2026, that gives 3,538 orders each week across Bengaluru (1,223), Mumbai (1,111), Gurugram (619) and Hyderabad (585). These are planning estimates under unchanged operating conditions.
+
+#### How much confidence to place in the forecast
+
+Seasonal naive had the lowest daily error among three methods. Daily WAPE was 3.66% in four rolling one-week tests and 4.09% in the single four-week test. The shaded range of 3,516 to 3,615 orders per week illustrates past errors. It has no guaranteed coverage. Update staffing weekly as new orders arrive, particularly if fee policy changes.
+
+#### Ask the Data
+
+The fourth dashboard tab answers supported questions from validated aggregates. Try 'What is the night repeat rate?' followed by 'What about Mumbai?' or ask for a four-week forecast. The guided assistant keeps context within the session. It uses fixed calculations and no external language model. Clear the conversation to reset its scope.

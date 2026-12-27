@@ -6,6 +6,7 @@ Validated analytical helpers are unchanged.
 from pathlib import Path
 import html
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -460,6 +461,261 @@ def render_filters(domains):
     return city, hour, week, group, day_night
 
 
+
+# ---------------------------------------------------------------------------
+# Stage 6C: guided deterministic "Ask the Data" conversation
+# ---------------------------------------------------------------------------
+CHAT_FILTER_WIDGETS = {
+    "city": "chat_city_filter",
+    "hour_band": "chat_hour_filter",
+    "week": "chat_week_filter",
+    "group": "chat_group_filter",
+    "day_night": "chat_day_night_filter",
+}
+CHAT_WIDGET_DEFAULTS = {key: "All" for key in CHAT_FILTER_WIDGETS.values()}
+
+
+@st.cache_resource(show_spinner=False)
+def cached_chat_engine():
+    # The engine reuses the same compact validated loader as the dashboard.
+    from chat_engine import ChatEngine
+    return ChatEngine(ROOT, orders=cached_orders())
+
+
+def _new_chat_context():
+    from chat_engine import default_context
+    return default_context()
+
+
+def _sync_chat_widgets(context):
+    """Update chat widget state from a callback, before widgets are recreated."""
+    for field, key in CHAT_FILTER_WIDGETS.items():
+        value = context.get(field)
+        st.session_state[key] = "All" if value is None else value
+
+
+def _init_chat_state():
+    if "chat_history" not in st.session_state:
+        st.session_state.chat_history = []
+    if "chat_context" not in st.session_state:
+        st.session_state.chat_context = _new_chat_context()
+    if "chat_question" not in st.session_state:
+        st.session_state.chat_question = ""
+    if "chat_error" not in st.session_state:
+        st.session_state.chat_error = ""
+    context = st.session_state.chat_context
+    for field, key in CHAT_FILTER_WIDGETS.items():
+        if key not in st.session_state:
+            value = context.get(field)
+            st.session_state[key] = "All" if value is None else value
+
+
+def _chat_filter_changed():
+    context = dict(st.session_state.get("chat_context") or _new_chat_context())
+    for field, key in CHAT_FILTER_WIDGETS.items():
+        value = st.session_state.get(key, "All")
+        context[field] = ("All" if field == "day_night" else None) if value == "All" else value
+    context["comparison_city"] = None
+    st.session_state.chat_context = context
+
+
+def _copy_dashboard_filters():
+    context = dict(st.session_state.get("chat_context") or _new_chat_context())
+    mapping = {
+        "city": "city_filter", "hour_band": "hour_filter", "week": "week_filter",
+        "group": "group_filter", "day_night": "day_night_filter",
+    }
+    for field, key in mapping.items():
+        value = st.session_state.get(key, "All")
+        context[field] = ("All" if field == "day_night" else None) if value == "All" else value
+    context["comparison_city"] = None
+    st.session_state.chat_context = context
+    _sync_chat_widgets(context)
+
+
+def _clear_chat():
+    st.session_state.chat_history = []
+    st.session_state.chat_context = _new_chat_context()
+    st.session_state.chat_question = ""
+    st.session_state.chat_error = ""
+    _sync_chat_widgets(st.session_state.chat_context)
+
+
+def _safe_chat_question(text):
+    if not isinstance(text, str) or not text.strip() or len(text) > 500:
+        return "Unsupported request"
+    lower = text.lower()
+    if re.search(r"(?:/home/|/tmp/|https?://|\bselect\b|\bdrop\b|\bdelete\b|\beval\b|\bexec\b|customer_id|order_id|password|api[_ -]?key|token|\bc\d{6}\b|\bo\d{7}\b|\bprint\s*\(|__import__|subprocess|requests\.)", lower) or re.search(r"(?:^|\s)/[A-Za-z0-9_.-]+", lower):
+        return "Unsupported request"
+    return text.strip()
+
+
+def _ask_chat(question):
+    if not isinstance(question, str) or not question.strip():
+        st.session_state.chat_error = "Enter a question before asking."
+        return
+    try:
+        engine = cached_chat_engine()
+        response = engine.ask(question.strip(), st.session_state.get("chat_context"))
+        if not isinstance(response, dict) or "answer" not in response:
+            raise ValueError("Invalid response")
+    except Exception:
+        # Do not expose paths, SQL, credentials, or implementation errors.
+        st.session_state.chat_error = "I could not calculate that request. Please try a supported aggregate question."
+        return
+    st.session_state.chat_error = ""
+    st.session_state.chat_context = response.get("context") or _new_chat_context()
+    _sync_chat_widgets(st.session_state.chat_context)
+    history = list(st.session_state.get("chat_history") or [])
+    history.append({"role": "user", "content": _safe_chat_question(question)})
+    history.append({"role": "assistant", "response": response})
+    st.session_state.chat_history = history[-40:]
+    st.session_state.chat_question = ""
+
+
+def _submit_chat():
+    _ask_chat(st.session_state.get("chat_question", ""))
+
+
+def _suggest_chat(question):
+    _ask_chat(question)
+
+
+def _render_chat_chart(chart):
+    if not chart:
+        return
+    labels = chart.get("labels") or []
+    values = chart.get("values") or []
+    if not labels or not values:
+        return
+    if chart.get("type") == "line":
+        fig = go.Figure(go.Scatter(
+            x=labels, y=values, mode="lines+markers", line={"color": TEAL, "width": 3},
+            marker={"color": TEAL, "size": 6},
+            hovertemplate="%{x}<br>Forecast orders %{y:,.0f}<extra></extra>",
+        ))
+    else:
+        fig = go.Figure(go.Bar(
+            x=labels, y=values, marker_color=TEAL,
+            hovertemplate="%{x}<br>Value %{y:,.2f}<extra></extra>",
+        ))
+    fig.update_yaxes(title_text="Forecast orders" if chart.get("type") == "line" else "Value")
+    show_chart(chart_layout(fig, chart.get("title", "Aggregate result"), height=270))
+
+
+def _render_chat_response(response):
+    status = response.get("status", "answer")
+    if status in {"clarification", "invalid", "unsupported"}:
+        st.warning(response.get("answer", "Please rephrase the request."))
+        return
+    st.markdown(response.get("answer", ""))
+    table = response.get("table") or []
+    if table:
+        st.dataframe(pd.DataFrame(table), hide_index=True)
+    _render_chat_chart(response.get("chart"))
+    daily = response.get("daily") or []
+    if daily:
+        with st.expander("Daily forecast aggregates"):
+            st.dataframe(pd.DataFrame(daily), hide_index=True)
+            st.caption("Forecast values are not actual demand. Daily ranges, when shown, are national empirical ranges rather than calibrated city intervals.")
+
+
+def render_chat_tab(domains):
+    _init_chat_state()
+    from chat_engine import SUGGESTED_QUESTIONS
+    st.markdown(
+        """
+        <style>
+        .chat-welcome { background:#ECFDF5; border-left:4px solid #0F766E; padding:12px 14px;
+                        border-radius:8px; color:#172B4D; margin-bottom:10px; }
+        .chat-welcome strong { color:#172B4D; }
+        .chat-note { color:#526174; font-size:0.78rem; line-height:1.35; }
+        .chat-scope { color:#172B4D; font-size:0.78rem; margin:5px 0 8px 0; }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        '<div class="chat-welcome"><strong>Ask the Data</strong><br>'
+        'A guided deterministic analytics assistant using approved aggregate functions only. '
+        'It is not an external LLM and cannot execute your SQL or Python.</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown('<div class="chat-note">Filtered results are descriptive. Full-experiment ITT findings stay separate; forecasts are not actual demand; night/day comparisons are observational.</div>', unsafe_allow_html=True)
+
+    clear_col, apply_col = st.columns(2)
+    with clear_col:
+        st.button("Clear conversation", key="chat_clear", on_click=_clear_chat)
+    with apply_col:
+        st.button("Use dashboard filters", key="chat_apply_dashboard", on_click=_copy_dashboard_filters)
+
+    with st.container(border=True):
+        st.markdown("**Chat scope filters** · independent of the dashboard filters above")
+        columns = st.columns(5)
+        city = columns[0].selectbox(
+            "Chat city", ["All"] + domains["cities"], key="chat_city_filter",
+            on_change=_chat_filter_changed,
+            format_func=lambda value: "All cities" if value == "All" else value,
+        )
+        hour = columns[1].selectbox(
+            "Chat hour", ["All"] + domains["hour_bands"], key="chat_hour_filter",
+            on_change=_chat_filter_changed,
+            format_func=lambda value: "All hours" if value == "All" else value.replace("-", "–"),
+        )
+        week_options = ["All"] + domains["weeks"] + [9, 10, 11, 12]
+        week = columns[2].selectbox(
+            "Chat week", week_options, key="chat_week_filter", on_change=_chat_filter_changed,
+            format_func=lambda value: "All weeks" if value == "All" else (f"Forecast W{value}" if value in {9, 10, 11, 12} else f"Week {value}"),
+        )
+        group = columns[3].selectbox(
+            "Chat group", ["All"] + domains["groups"], key="chat_group_filter",
+            on_change=_chat_filter_changed,
+            format_func=lambda value: "All groups" if value == "All" else ("Free delivery" if value == "free_delivery" else str(value).title()),
+        )
+        day_night = columns[4].selectbox(
+            "Chat day / night", ["All", "Day", "Night"], key="chat_day_night_filter",
+            on_change=_chat_filter_changed,
+        )
+        context = st.session_state.chat_context
+        scope_text = (
+            f"Current chat scope: {context.get('city') or 'All cities'} · "
+            f"{context.get('day_night') or 'All'} · "
+            f"week {context.get('week') if context.get('week') is not None else 'All'} · "
+            f"{context.get('group') or 'All groups'} · {context.get('hour_band') or 'All hours'}"
+        )
+        st.markdown(f'<div class="chat-scope">{html.escape(scope_text)}</div>', unsafe_allow_html=True)
+
+    question_col, ask_col = st.columns([5, 1])
+    with question_col:
+        st.text_input(
+            "Your question", key="chat_question",
+            placeholder="e.g. How many orders in Mumbai in week 3?",
+        )
+    with ask_col:
+        st.button("Ask", key="chat_ask", on_click=_submit_chat)
+    if st.session_state.chat_error:
+        st.error(st.session_state.chat_error)
+
+    st.markdown("**Suggested questions**")
+    suggestion_columns = st.columns(2)
+    for index, question in enumerate(SUGGESTED_QUESTIONS):
+        with suggestion_columns[index % 2]:
+            st.button(question, key=f"chat_suggestion_{index}", on_click=_suggest_chat, args=(question,))
+
+    st.markdown("### Conversation")
+    history = st.session_state.get("chat_history") or []
+    if not history:
+        st.caption("No conversation yet. Choose a suggestion or type a question above.")
+    for item in history:
+        if item.get("role") == "user":
+            with st.chat_message("user"):
+                st.markdown(html.escape(item.get("content", "")))
+        else:
+            with st.chat_message("assistant"):
+                _render_chat_response(item.get("response") or {})
+    st.caption("Source references and calculation notes are included with each answer. Only aggregate results are shown; customer and order records are never returned.")
+
+
 def main():
     st.set_page_config(
         page_title="Zippto | Night Delivery Analytics",
@@ -506,8 +762,8 @@ def main():
     else:
         st.caption(f"Current selection: {len(filtered):,} delivered orders. Ratios use filtered totals; percentages are never averaged.")
 
-    overview_tab, economics_tab, experiment_tab = st.tabs([
-        "Executive overview", "Unit economics", "Experiment insights",
+    overview_tab, economics_tab, experiment_tab, chat_tab = st.tabs([
+        "Executive overview", "Unit economics", "Experiment insights", "Ask the Data",
     ])
     with overview_tab:
         st.subheader("Executive overview")
@@ -532,6 +788,9 @@ def main():
 
     with experiment_tab:
         render_experiment_reference()
+
+    with chat_tab:
+        render_chat_tab(domains)
 
 
 if __name__ == "__main__":

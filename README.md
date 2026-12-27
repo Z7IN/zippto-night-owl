@@ -1,4 +1,4 @@
-﻿# Zippto Night Owl
+# Zippto Night Owl
 
 **Keep night service as a limited pilot. End the blanket fee waiver.** Across four cities, delivery between midnight and 04:00 IST lost ₹21.52 per order after allocated costs. The randomized waiver raised orders per assigned customer by 14.85% while reducing allocated contribution by ₹19.17 per assigned customer over eight weeks.
 
@@ -17,8 +17,11 @@ python -m pip install -r requirements.txt
 python -X utf8 run_stage1.py
 python -X utf8 run_stage2.py
 python -X utf8 run_stage3.py
+python -X utf8 bonus_daytime.py
+python -X utf8 bonus_forecast.py
 python -X utf8 validate_dashboard.py
-python -m streamlit run app.py
+python -X utf8 validate_chat.py --dashboard-regression-pass
+python -m streamlit run app.py --server.address 127.0.0.1
 ~~~
 
 | Step | Method | Local output |
@@ -32,3 +35,17 @@ Select **Night** to check 29,343 orders, ₹475.08 average GMV, −₹21.52 cont
 
 The primary margin follows the supplied revenue formula. The alternative charges refunds in full. Duplicate counts include all statuses before exclusions. See the report for assumptions, confidence intervals, query definitions and AI verification.
 
+
+## Bonus analyses and guided questions
+
+See [page 36](report/final_report.pdf#page=36) for the forecast chart and business implications.
+
+* [Daytime behavior](report/bonus_daytime.md) compares 8,968 night buyers with 33,032 other customers. No clear daytime frequency advantage was detected.
+* [Demand forecast](report/bonus_forecast.md) projects 14,152 orders over the four weeks after the data cutoff. Only one full-horizon backtest was possible.
+* **Ask the Data** uses a deterministic intent engine. Try ?What is the night repeat rate?? then ?What about Mumbai?? or ?Forecast for Bengaluru?. Use Clear chat to start over. The assistant supports predefined aggregates and follow-ups. It does not execute user code.
+
+The local release passed 10 KPI checks, nine filter comparisons, 12 dashboard interactions and [121 chat checks](report/chat_validation.md). The [earlier dashboard baseline](report/dashboard_baseline.md) is kept separately from current test outputs.
+
+## Server inputs
+
+Keep runtime data off public Git. Run the pipeline in a private working directory before starting the server, or securely provision the generated margin_orders.parquet, dataset/experiment_assignment.csv, experiment_metrics.csv, weekly_experiment.csv, bonus_daytime_metrics.csv, forecast_daily.csv, forecast_weekly.csv, answer_table.md and experiment_report.md at those relative paths. Launch from the project root to load the light theme. Expose only the dashboard through the host. Do not serve the project directory as static files.
