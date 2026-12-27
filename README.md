@@ -49,3 +49,7 @@ The local release passed 10 KPI checks, nine filter comparisons, 12 dashboard in
 ## Server inputs
 
 Keep runtime data off public Git. Run the pipeline in a private working directory before starting the server, or securely provision the generated margin_orders.parquet, dataset/experiment_assignment.csv, experiment_metrics.csv, weekly_experiment.csv, bonus_daytime_metrics.csv, forecast_daily.csv, forecast_weekly.csv, answer_table.md and experiment_report.md at those relative paths. Launch from the project root to load the light theme. Expose only the dashboard through the host. Do not serve the project directory as static files.
+
+### Streamlit Community Cloud
+
+Choose main and app.py. Set the top-level Streamlit secret `ZIPPTO_LOAD_DATA = "1"` to enable the competition archive download on first startup. The server checks the archive digest and builds the order table locally. Only aggregate reports are included here. Leave static file serving disabled. No private ZIP upload is needed.

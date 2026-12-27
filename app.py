@@ -52,6 +52,8 @@ def reset_filters():
 
 @st.cache_data(show_spinner=False)
 def cached_orders():
+    from cloud_inputs import ensure_inputs
+    ensure_inputs()
     return load_orders(ROOT)
 
 
@@ -685,14 +687,14 @@ def render_chat_tab(domains):
         )
         st.markdown(f'<div class="chat-scope">{html.escape(scope_text)}</div>', unsafe_allow_html=True)
 
-    question_col, ask_col = st.columns([5, 1])
+    question_col, ask_col = st.columns([5, 1], vertical_alignment="bottom")
     with question_col:
         st.text_input(
             "Your question", key="chat_question",
             placeholder="e.g. How many orders in Mumbai in week 3?",
         )
     with ask_col:
-        st.button("Ask", key="chat_ask", on_click=_submit_chat)
+        st.button("Ask", key="chat_ask", type="primary", width="stretch", on_click=_submit_chat)
     if st.session_state.chat_error:
         st.error(st.session_state.chat_error)
 
