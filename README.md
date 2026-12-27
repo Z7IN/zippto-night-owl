@@ -1,5 +1,7 @@
 # Zippto Night Owl
 
+[Open the live Streamlit dashboard](https://zippto-night-owl-z7in.streamlit.app/)
+
 **Keep night service as a limited pilot. End the blanket fee waiver.** Across four cities, delivery between midnight and 04:00 IST lost ₹21.52 per order after allocated costs. The randomized waiver raised orders per assigned customer by 14.85% while reducing allocated contribution by ₹19.17 per assigned customer over eight weeks.
 
 [Read the CFO memo](report/cfo_memo.pdf) · [Full report PDF](report/final_report.pdf) · [Searchable report](report/final_report.md) · [Review the SQL](stage2_analysis.sql)

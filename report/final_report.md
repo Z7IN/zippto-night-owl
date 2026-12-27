@@ -1,5 +1,7 @@
 # Zippto Night Owl | CFO decision memo
 
+[Open the live Streamlit dashboard](https://zippto-night-owl-z7in.streamlit.app/)
+
 27 December 2026 · Four cities · 28 September to 22 November 2026
 
 ## Decision
